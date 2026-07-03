@@ -9,94 +9,32 @@ import type { CLIStatus } from '@/types/cli';
 
 import type { CreateProjectCLIOption, GlobalSettings } from '@/types/client';
 
+
+
 type CLIOption = CreateProjectCLIOption;
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
 
-const DEFAULT_MODEL_ID = getDefaultModelForCli('claude');
+const DEFAULT_MODEL_ID = getDefaultModelForCli('ollama');
 
 const sanitizeModel = (cli: string, model?: string | null) => normalizeModelId(cli, model);
 
 const CLI_OPTIONS: CLIOption[] = [
   {
-    id: 'claude',
-    name: 'Claude Code',
-    icon: '🤖',
-    description: 'Anthropic Claude with advanced reasoning',
-    color: 'from-orange-500 to-red-600',
-    downloadUrl: 'https://github.com/anthropics/claude-code',
-    installCommand: 'npm install -g @anthropic-ai/claude-code',
-    models: getModelDefinitionsForCli('claude').map(({ id, name, description, supportsImages }) => ({
-      id,
-      name,
-      description,
-      supportsImages,
-    })),
-    features: ['Advanced reasoning', 'Code generation', '1M context window'],
-  },
-  {
-    id: 'codex',
-    name: 'Codex CLI',
-    icon: '🧠',
-    description: 'OpenAI Codex agent with GPT-5 support',
-    color: 'from-slate-900 to-gray-700',
-    downloadUrl: 'https://github.com/openai/codex',
-    installCommand: 'npm install -g @openai/codex',
-    models: getModelDefinitionsForCli('codex').map(({ id, name, description, supportsImages }) => ({
-      id,
-      name,
-      description,
-      supportsImages,
-    })),
-    features: ['Autonomous apply_patch', 'OpenAI GPT-5 access', 'Web search integration'],
-  },
-  {
-    id: 'cursor',
-    name: 'Cursor Agent',
-    icon: '🖱️',
-    description: 'Cursor CLI with multi-model routing and session resume',
-    color: 'from-slate-500 to-gray-600',
-    downloadUrl: 'https://docs.cursor.com/en/cli/overview',
-    installCommand: 'curl https://cursor.com/install -fsS | bash',
-    models: getModelDefinitionsForCli('cursor').map(({ id, name, description, supportsImages }) => ({
-      id,
-      name,
-      description,
-      supportsImages,
-    })),
-    features: ['Autonomous workflow', 'Multi-model router', 'Session resume support'],
-  },
-  {
-    id: 'qwen',
-    name: 'Qwen Coder',
-    icon: '🛠️',
-    description: 'Alibaba Qwen Code CLI with sandboxed tooling',
+    id: 'ollama',
+    name: 'Ollama',
+    icon: 'O',
+    description: 'Local Ollama generation with Mistral',
     color: 'from-emerald-500 to-teal-600',
-    downloadUrl: 'https://github.com/QwenLM/qwen-code',
-    installCommand: 'npm install -g @qwen-code/qwen-code',
-    models: getModelDefinitionsForCli('qwen').map(({ id, name, description, supportsImages }) => ({
+    downloadUrl: 'https://ollama.com/',
+    installCommand: 'ollama pull mistral',
+    models: getModelDefinitionsForCli('ollama').map(({ id, name, description, supportsImages }) => ({
       id,
       name,
       description,
       supportsImages,
     })),
-    features: ['Edit/write tools', 'Sandbox approval modes', 'Great for open-source workflows'],
-  },
-  {
-    id: 'glm',
-    name: 'GLM CLI',
-    icon: '🌐',
-    description: 'Zhipu GLM agent running via Claude Code runtime',
-    color: 'from-blue-500 to-indigo-600',
-    downloadUrl: 'https://docs.z.ai/devpack/tool/claude',
-    installCommand: 'zai devpack install claude',
-    models: getModelDefinitionsForCli('glm').map(({ id, name, description, supportsImages }) => ({
-      id,
-      name,
-      description,
-      supportsImages,
-    })),
-    features: ['Claude-compatible runtime', 'GLM 4.6 reasoning', 'Text-only mode'],
+    features: ['Local runtime', 'Mistral latest', 'No Claude provider'],
   },
 ];
 
@@ -118,7 +56,7 @@ interface CreateProjectModalProps {
 export default function CreateProjectModal({ open, onClose, onCreated, onOpenGlobalSettings }: CreateProjectModalProps) {
   const [projectName, setProjectName] = useState('');
   const [prompt, setPrompt] = useState('');
-  const [selectedCLI, setSelectedCLI] = useState<string>('claude');
+  const [selectedCLI, setSelectedCLI] = useState<string>('gemini');
   const [selectedModel, setSelectedModel] = useState<string>(DEFAULT_MODEL_ID);
   // Fallback is removed but kept for backward compatibility
   const [fallbackEnabled, setFallbackEnabled] = useState(false);
@@ -172,9 +110,9 @@ export default function CreateProjectModal({ open, onClose, onCreated, onOpenGlo
         const effectiveCLIs = enabled.length > 0 ? enabled : CLI_OPTIONS.filter((cli) => cli.enabled !== false);
         setEnabledCLIs(effectiveCLIs);
 
-        const defaultCLI = settings.default_cli || 'claude';
+        const defaultCLI = settings.default_cli || 'gemini';
         const preferredCLI =
-          effectiveCLIs.find((cli) => cli.id === defaultCLI)?.id ?? effectiveCLIs[0]?.id ?? 'claude';
+          effectiveCLIs.find((cli) => cli.id === defaultCLI)?.id ?? effectiveCLIs[0]?.id ?? 'gemini';
         setSelectedCLI(preferredCLI);
         setFallbackEnabled(settings.fallback_enabled ?? true);
 
@@ -193,7 +131,7 @@ export default function CreateProjectModal({ open, onClose, onCreated, onOpenGlo
         const effectiveCLIs = available.length > 0 ? available : CLI_OPTIONS.filter((cli) => cli.enabled !== false);
         setEnabledCLIs(effectiveCLIs);
 
-        const fallbackCLI = effectiveCLIs[0]?.id ?? 'claude';
+        const fallbackCLI = effectiveCLIs[0]?.id ?? 'gemini';
         setSelectedCLI(fallbackCLI);
         const fallbackModel = effectiveCLIs[0]?.models[0]?.id ?? DEFAULT_MODEL_ID;
         setSelectedModel(sanitizeModel(fallbackCLI, fallbackModel));
@@ -204,7 +142,7 @@ export default function CreateProjectModal({ open, onClose, onCreated, onOpenGlo
       setCLIStatus(createCliStatusFallback());
       const available = CLI_OPTIONS.filter((cli) => cli.enabled !== false);
       setEnabledCLIs(available);
-      const fallbackCLI = available[0]?.id ?? 'claude';
+      const fallbackCLI = available[0]?.id ?? 'gemini';
       setSelectedCLI(fallbackCLI);
       const fallbackModel = available[0]?.models[0]?.id ?? DEFAULT_MODEL_ID;
       setSelectedModel(sanitizeModel(fallbackCLI, fallbackModel));
@@ -334,12 +272,12 @@ export default function CreateProjectModal({ open, onClose, onCreated, onOpenGlo
     
     // Reset to global defaults or fallback
     if (globalSettings) {
-      setSelectedCLI(globalSettings.default_cli || 'claude');
+      setSelectedCLI(globalSettings.default_cli || 'gemini');
       setFallbackEnabled(globalSettings.fallback_enabled ?? true);
-      const cliSettings = globalSettings.cli_settings?.[globalSettings.default_cli || 'claude'];
-      setSelectedModel(sanitizeModel(globalSettings.default_cli || 'claude', cliSettings?.model));
+      const cliSettings = globalSettings.cli_settings?.[globalSettings.default_cli || 'gemini'];
+      setSelectedModel(sanitizeModel(globalSettings.default_cli || 'gemini', cliSettings?.model));
     } else {
-      setSelectedCLI('claude');
+      setSelectedCLI('gemini');
       setSelectedModel(DEFAULT_MODEL_ID);
       setFallbackEnabled(true);
     }
@@ -390,7 +328,7 @@ export default function CreateProjectModal({ open, onClose, onCreated, onOpenGlo
     let finalModel = selectedModel;
     
     if (useDefaultSettings && globalSettings) {
-      finalCLI = globalSettings.default_cli || 'claude';
+      finalCLI = globalSettings.default_cli || 'gemini';
       const cliSettings = globalSettings.cli_settings?.[finalCLI];
       finalModel = sanitizeModel(finalCLI, cliSettings?.model || selectedModel || DEFAULT_MODEL_ID);
     }
@@ -741,7 +679,7 @@ export default function CreateProjectModal({ open, onClose, onCreated, onOpenGlo
                       className="text-gray-900 hover:underline"
                     >Global Settings</button>.</>
                   ) : (
-                    <>Quick start with Claude AI. Customize AI preferences in <button 
+                    <>Quick start with Gemini AI. Customize AI preferences in <button 
                       onClick={() => {
                         onClose();
                         onOpenGlobalSettings?.();

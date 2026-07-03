@@ -1,9 +1,10 @@
-import './globals.css'
-import 'highlight.js/styles/github-dark.css'
-import GlobalSettingsProvider from '@/contexts/GlobalSettingsContext'
-import { AuthProvider } from '@/contexts/AuthContext'
-import Header from '@/components/layout/Header'
-import { Metadata } from 'next'
+import './globals.css';
+import 'highlight.js/styles/github-dark.css';
+
+import type { Metadata } from 'next';
+import GlobalSettingsProvider from '@/contexts/GlobalSettingsContext';
+import { AuthProvider } from '@/contexts/AuthContext';
+import Header from '@/components/layout/Header';
 
 export const metadata: Metadata = {
   title: 'Claudable',
@@ -11,12 +12,15 @@ export const metadata: Metadata = {
   icons: {
     icon: '/Claudable_Icon.png',
   },
-}
+};
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head />
       <body className="bg-gray-50 text-gray-900 min-h-screen">
         <AuthProvider>
           <GlobalSettingsProvider>

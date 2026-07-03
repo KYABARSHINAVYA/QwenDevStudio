@@ -1,0 +1,29 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - .env
+    environment:
+      PROJECTS_DIR: /app/data/projects
+      CLOUD_WORKSPACES_ENABLED: "true"
+      CLOUD_WORKSPACES_REQUIRED: "true"
+      CLOUD_WORKSPACE_IMAGE: claudable-workspace:local
+    volumes:
+      - ./data:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - workspace-image
+
+  workspace-image:
+    build:
+      context: .
+      dockerfile: Dockerfile.workspace
+    image: claudable-workspace:local
+    command: ["true"]
+
+  # TODO: Use Supabase Cloud for production PostgreSQL/Auth/Storage.
+  # Local Supabase can be added here if the assignment demo requires offline auth.

@@ -125,7 +125,7 @@ export function useUserRequests({ projectId }: UseUserRequestsOptions) {
     }
 
     // Determine polling interval based on active request status
-    const pollInterval = hasActiveRequests ? 500 : 5000; // 0.5s vs 5s
+    const pollInterval = hasActiveRequests ? 3000 : 10000; // 0.5s vs 5s
 
     // Clean up existing polling
     if (intervalRef.current) {

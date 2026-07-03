@@ -991,13 +991,14 @@ interface ChatLogProps {
   onSseFallbackActive?: (active: boolean) => void;
   startRequest?: (requestId: string) => void;
   completeRequest?: (requestId: string, isSuccessful: boolean, errorMessage?: string) => void;
+  onPreviewUrlUpdate?: (url: string | null) => void;
   onAddUserMessage?: (handlers: {
     add: (message: ChatMessage) => void;
     remove: (messageId: string) => void;
   }) => void;
 }
 
-export default function ChatLog({ projectId, onSessionStatusChange, onProjectStatusUpdate, onSseFallbackActive, startRequest, completeRequest, onAddUserMessage }: ChatLogProps) {
+export default function ChatLog({ projectId, onSessionStatusChange, onProjectStatusUpdate, onSseFallbackActive, startRequest, completeRequest, onPreviewUrlUpdate, onAddUserMessage }: ChatLogProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
@@ -1413,6 +1414,13 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
         setIsWaitingForResponse(true);
       }
 
+      if (resolvedStatus === 'preview') {
+        const previewUrl = statusData?.metadata?.url as string | undefined;
+        if (previewUrl) {
+          onPreviewUrlUpdate?.(previewUrl);
+        }
+      }
+
       const requestKey = statusData?.requestId ?? requestId;
 
       if (requestKey && (resolvedStatus === 'starting' || resolvedStatus === 'running')) {
@@ -1427,7 +1435,7 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
         completeRequest?.(requestKey, false, statusData?.message);
       }
     },
-    [onProjectStatusUpdate, onSessionStatusChange, startRequest, completeRequest]
+    [onProjectStatusUpdate, onSessionStatusChange, startRequest, completeRequest, onPreviewUrlUpdate]
   );
 
   const handleRealtimeError = useCallback((error: Error) => {
@@ -1492,6 +1500,44 @@ export default function ChatLog({ projectId, onSessionStatusChange, onProjectSta
             metadata: data?.severity ? { severity: data.severity } : undefined,
           };
           handleRealtimeStatus('preview_success', payload);
+          break;
+        }
+        case 'preview': {
+          const previewUrl = (envelope.data as { url?: string })?.url;
+
+          if (previewUrl) {
+            console.log('🖥 Preview URL received:', previewUrl);
+
+            handleRealtimeStatus('preview', {
+              status: 'preview',
+              message: 'Preview server ready',
+              metadata: {
+                url: previewUrl,
+              },
+            });
+
+            onPreviewUrlUpdate?.(previewUrl);
+          }
+
+          break;
+        }
+        case 'build_started':
+        case 'build_success':
+        case 'build_failed':
+        case 'repair_started':
+        case 'repair_finished':
+        case 'preview_started': {
+          const data = (envelope.data ?? {}) as {
+            requestId?: string;
+            message?: string;
+            errors?: string;
+          };
+          handleRealtimeStatus(envelope.type, {
+            status: envelope.type,
+            message: data.errors ?? data.message,
+            requestId: data.requestId,
+            metadata: envelope.data as Record<string, unknown>,
+          }, data.requestId);
           break;
         }
         case 'heartbeat':

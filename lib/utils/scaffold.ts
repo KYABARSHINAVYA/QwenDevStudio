@@ -1,6 +1,20 @@
 import fs from 'fs/promises';
 import path from 'path';
 
+export interface ScaffoldFile {
+  path: string;
+  content: string;
+}
+
+export async function mkdir(dirPath: string) {
+  await fs.mkdir(dirPath, { recursive: true });
+}
+
+export async function writeFile(filePath: string, contents: string) {
+  await mkdir(path.dirname(filePath));
+  await fs.writeFile(filePath, contents, 'utf8');
+}
+
 async function writeFileIfMissing(filePath: string, contents: string) {
   try {
     await fs.access(filePath);
@@ -8,9 +22,15 @@ async function writeFileIfMissing(filePath: string, contents: string) {
   } catch {
     // continue
   }
-  const dir = path.dirname(filePath);
-  await fs.mkdir(dir, { recursive: true });
-  await fs.writeFile(filePath, contents, 'utf8');
+  await writeFile(filePath, contents);
+}
+
+export async function writeProjectFiles(projectPath: string, files: ScaffoldFile[]) {
+  await mkdir(projectPath);
+
+  for (const file of files) {
+    await writeFile(path.join(projectPath, file.path), file.content);
+  }
 }
 
 export async function scaffoldBasicNextApp(
@@ -27,7 +47,6 @@ export async function scaffoldBasicNextApp(
       dev: 'node scripts/run-dev.js',
       build: 'next build',
       start: 'next start',
-      lint: 'next lint',
     },
     dependencies: {
       next: '15.1.0',

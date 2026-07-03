@@ -1,0 +1,14 @@
+FROM node:20-bookworm
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends git ca-certificates curl unzip \
+  && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+# TODO: Install Claude Code or a compatible agent CLI in the workspace image used by production.
+# Example:
+# RUN npm install -g @anthropic-ai/claude-code
+
+ENV NEXT_TELEMETRY_DISABLED=1
+CMD ["sleep", "infinity"]

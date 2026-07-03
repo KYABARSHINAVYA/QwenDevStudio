@@ -153,6 +153,65 @@ Your application will be available at http://localhost:3000
 
 **Note**: Ports are automatically detected. If the default port is in use, the next available port will be assigned.
 
+## Cloud-Native Assignment Mode
+
+This fork includes backend-managed cloud workspace support for the internship assignment.
+
+- Per-project Docker workspaces are created from the backend with Dockerode.
+- Supabase Auth, PostgreSQL metadata, and Storage are scaffolded in `supabase/schema.sql` and `supabase/storage.sql`.
+- Project metadata, chat history, file metadata, container metadata, and encrypted env vars have production table definitions with RLS policies.
+- Workspace lifecycle APIs are exposed at `/api/projects/:project_id/workspace`.
+- Container execution is exposed at `/api/projects/:project_id/workspace/exec` for command execution and Claude Code prompt execution.
+- Project file metadata and Supabase Storage upload are exposed at `/api/projects/:project_id/files/metadata`.
+- Claude Agent SDK remains the agentic coding runtime for planning, file edits, tool calls, shell execution, builds, and fixes.
+- Gemini-backed provider settings can be configured with environment variables or Global Settings, so a paid Claude plan is not required when using a compatible Gemini gateway.
+- Generated projects can be downloaded from `GET /api/projects/:project_id/download`.
+
+Required local environment:
+
+```bash
+CLOUD_WORKSPACES_ENABLED="true"
+CLOUD_WORKSPACES_REQUIRED="true"
+CLOUD_WORKSPACE_IMAGE="claudable-workspace:local"
+NEXT_PUBLIC_SUPABASE_URL="https://your-project.supabase.co"
+NEXT_PUBLIC_SUPABASE_ANON_KEY="your-supabase-anon-key"
+SUPABASE_SERVICE_ROLE_KEY="your-service-role-key"
+GEMINI_AGENT_PROVIDER="gemini-compatible"
+GEMINI_AGENT_BASE_URL="https://your-gemini-gateway.example.com/anthropic"
+GEMINI_API_KEY="your-gemini-api-key"
+```
+
+Use a Gemini-backed agent gateway for the runtime. If you only use the native Gemini REST API directly, it will not preserve the full tool/file/shell workflow by itself.
+
+### Production Architecture
+
+```text
+Next.js frontend
+  -> Supabase Auth
+  -> App Router API orchestration
+  -> Supabase PostgreSQL metadata
+  -> Docker workspace containers
+  -> Claude Code / compatible agent CLI
+  -> SSE + WebSocket project streams
+  -> Supabase Storage project artifacts
+```
+
+The app remains local-first for development through Prisma/SQLite, while the cloud-native path is scaffolded through Supabase SQL, Docker, and deployment descriptors. Infrastructure that requires real cloud credentials is marked with `TODO` comments in the relevant files.
+
+### Cloud Deployment
+
+1. Create a Supabase project.
+2. Run `supabase/schema.sql` and `supabase/storage.sql` in the Supabase SQL editor.
+3. Configure environment variables from `.env.example`.
+4. Deploy the Next.js frontend to Vercel with `vercel.json`.
+5. Deploy the Node backend/container orchestrator to Railway or Render with `railway.json` or `render.yaml`.
+6. Build the workspace image from `Dockerfile.workspace` and set `CLOUD_WORKSPACE_IMAGE`.
+7. Configure Docker socket access or a managed container runtime for the backend service.
+
+API details are documented in `docs/API.md`.
+
+See [CLOUD_NATIVE_STATUS.md](CLOUD_NATIVE_STATUS.md) for the requirement-by-requirement status and remaining deployment/demo checklist.
+
 ## Troubleshooting
 - **Database migration conflicts**: If you upgraded from a previous Claudable version and run into database errors, reset the Prisma database so it matches the latest schema:
   ```bash

@@ -30,11 +30,14 @@
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.68",
     "@prisma/client": "^6.1.0",
+    "@supabase/supabase-js": "^2.108.2",
+    "archiver": "^5.3.2",
+    "dockerode": "^5.0.1",
     "dotenv": "^16.4.5",
     "framer-motion": "^11.11.17",
-    "highlight.js": "^11.10.0",
+    "highlight.js": "^11.11.1",
     "lucide-react": "^0.460.0",
-    "next": "^15.5.6",
+    "next": "15.1.0",
     "react": "19.0.0",
     "react-dom": "19.0.0",
     "react-icons": "^5.5.0",
@@ -43,6 +46,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@types/dockerode": "^4.0.1",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
@@ -76,7 +80,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/yourusername/claudable.git"
+    "url": "git+https://github.com/KYABARSHINAVYA/Claudable.git"
   },
   "build": {
     "appId": "com.claudable.desktop",
@@ -127,5 +131,13 @@
       ],
       "category": "Development"
     }
-  }
+  },
+  "directories": {
+    "lib": "lib"
+  },
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/KYABARSHINAVYA/Claudable/issues"
+  },
+  "homepage": "https://github.com/KYABARSHINAVYA/Claudable#readme"
 }

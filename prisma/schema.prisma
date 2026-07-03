@@ -35,10 +35,10 @@ model Project {
   activeClaudeSessionId String? @map("active_claude_session_id")
   activeCursorSessionId String? @map("active_cursor_session_id")
 
-  // CLI Preferences
-  preferredCli  String? @map("preferred_cli") // claude, cursor, codex, gemini, qwen
-  selectedModel String? @map("selected_model") // claude model id (claude-opus-4-6 | claude-sonnet-4-6 | claude-haiku-4-5-20251001)
-  fallbackEnabled Boolean @default(false) @map("fallback_enabled")
+// CLI Preferences
+preferredCli  String? @map("preferred_cli") // ollama
+selectedModel String? @map("selected_model") // ollama model id (mistral:latest, llama3.2:latest, phi3:latest, granite3.3:2b)
+fallbackEnabled Boolean @default(false) @map("fallback_enabled")
 
   // Settings (JSON)
   settings    String? // JSON string for additional settings
@@ -65,10 +65,10 @@ model Message {
   projectId String   @map("project_id")
 
   // Message content
-  role         String // user, assistant, system, tool
-  messageType  String @map("message_type") // chat, thinking, tool_use, tool_result, error
-  content      String // Message content (text, markdown, code)
-  metadataJson String? @map("metadata_json") // JSON string for tool info, etc.
+  role         String
+  messageType  String @map("message_type")
+  content      String
+  metadataJson String? @map("metadata_json")
 
   // Thread support
   parentMessageId String? @map("parent_message_id")
@@ -86,13 +86,14 @@ model Message {
   commitSha String? @map("commit_sha")
 
   // CLI source
-  cliSource String? @map("cli_source") // claude, cursor, etc.
+  cliSource String? @map("cli_source")
 
   // Request ID for client-server message matching
   requestId String? @map("request_id")
 
-  // Timestamp
+  // Timestamps
   createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   // Relations
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -104,6 +105,7 @@ model Message {
   @@index([createdAt])
   @@index([cliSource])
   @@index([requestId])
+
   @@map("messages")
 }
 
