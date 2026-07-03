@@ -3,8 +3,8 @@
   "buildCommand": "npm run build",
   "installCommand": "npm ci",
   "env": {
-    "NEXT_PUBLIC_API_BASE": "@next_public_api_base",
-    "NEXT_PUBLIC_SUPABASE_URL": "@next_public_supabase_url",
-    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "@next_public_supabase_anon_key"
+    "NEXT_PUBLIC_API_BASE": "http://localhost:3000",
+    "NEXT_PUBLIC_SUPABASE_URL": "https://dwosgvjsonbsihsiugdh.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR3b3Nndmpzb25ic2loc2l1Z2RoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI1NzI1NDUsImV4cCI6MjA5ODE0ODU0NX0.-qtxw8tbDgBiB7xAKuhAhyBKW-vpPut5r9iEDLMJcZg"
   }
 }
