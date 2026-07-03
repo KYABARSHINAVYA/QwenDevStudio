@@ -3,7 +3,7 @@
   "buildCommand": "npm run build",
   "installCommand": "npm ci",
   "env": {
-    "NEXT_PUBLIC_API_BASE": "/",
+    "NEXT_PUBLIC_API_BASE": "http://localhost:3000",
     "NEXT_PUBLIC_SUPABASE_URL": "@next_public_supabase_url",
     "NEXT_PUBLIC_SUPABASE_ANON_KEY": "@next_public_supabase_anon_key"
   }
