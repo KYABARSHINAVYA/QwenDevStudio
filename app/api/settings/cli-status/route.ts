@@ -148,7 +148,7 @@ export async function GET() {
       version: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY ? 'api-key configured' : undefined,
       checking: false,
       error: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY ? undefined : 'Set GEMINI_API_KEY in .env.local or Global Settings',
-      models: ['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-2.0-flash'],
+      models: ['Ollama', 'ollama', 'Qwen2.5-coder:14b', 'qwen2.5-coder:14b'],
     };
 
     const codexStatus = await checkCodexCLI();

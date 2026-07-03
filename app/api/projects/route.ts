@@ -31,8 +31,13 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const preferredCli = String(body.preferredCli || body.preferred_cli || 'gemini').toLowerCase();
-    const requestedModel = body.selectedModel || body.selected_model;
+
+    const preferredCli = 'ollama';
+
+    const requestedModel =
+        body.selectedModel ||
+        body.selected_model ||
+        'qwen2.5-coder:14b';
 
     const input: CreateProjectInput = {
       project_id: body.project_id,

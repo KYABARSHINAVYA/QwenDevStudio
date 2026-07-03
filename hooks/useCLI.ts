@@ -88,8 +88,8 @@ export function useCLI({ projectId }: UseCLIOptions) {
         ? data.selectedModel
         : typeof data?.selected_model === 'string'
         ? data.selected_model
-        : undefined;
-    const normalizedModel = normalizeModelForCli(preferredCli, rawModel, preferredCli);
+        : null;
+    const normalizedModel = normalizeModelForCli(preferredCli, rawModel);
 
     return {
       preferredCli,
@@ -167,31 +167,16 @@ export function useCLI({ projectId }: UseCLIOptions) {
 
       const payload = await response.json();
       const project = payload?.data ?? payload ?? {};
-
-      const responseCli = sanitizeActiveCli(
-        project.preferredCli ?? project.preferred_cli ?? sanitizedInput,
-        DEFAULT_ACTIVE_CLI
-      );
-      const rawSelected = project.selectedModel ?? project.selected_model;
-
-      setPreference(prev => {
-        const normalizedSelected =
-          rawSelected != null
-            ? normalizeModelForCli(responseCli, rawSelected, responseCli)
-            : prev?.selectedModel ?? getDefaultModelForCli(responseCli);
-
-        return {
-          preferredCli: responseCli,
-          fallbackEnabled: prev?.fallbackEnabled ?? false,
-          selectedModel: normalizedSelected,
-        };
-      });
-      return project;
+      setPreference(parsePreference(project));
     } catch (error) {
       console.error('Failed to update CLI preference:', error);
-      throw error;
+      setPreference((prev) => ({
+        preferredCli: sanitizedInput,
+        fallbackEnabled: prev?.fallbackEnabled ?? false,
+        selectedModel: prev?.selectedModel ?? getDefaultModelForCli(sanitizedInput),
+      }));
     }
-  }, [projectId]);
+  }, [projectId, parsePreference]);
 
   // Update model preference
   const updateModelPreference = useCallback(async (modelId: string) => {
@@ -207,30 +192,16 @@ export function useCLI({ projectId }: UseCLIOptions) {
 
       const payload = await response.json();
       const project = payload?.data ?? payload ?? {};
-
-      const cliForNormalization = sanitizeActiveCli(
-        project.preferredCli ?? project.preferred_cli ?? preference?.preferredCli ?? DEFAULT_ACTIVE_CLI,
-        DEFAULT_ACTIVE_CLI
-      );
-      const normalized = normalizeModelForCli(
-        cliForNormalization,
-        project.selectedModel ?? project.selected_model ?? modelId,
-        cliForNormalization
-      );
-
-      setPreference(prev => ({
-        preferredCli: cliForNormalization,
-        fallbackEnabled: prev?.fallbackEnabled ?? false,
-        selectedModel: normalized,
-      }));
-
-      return project;
+      setPreference(parsePreference(project));
     } catch (error) {
       console.error('Failed to update model preference:', error);
-      throw error;
+      setPreference((prev) => ({
+        preferredCli: prev?.preferredCli ?? DEFAULT_ACTIVE_CLI,
+        fallbackEnabled: prev?.fallbackEnabled ?? false,
+        selectedModel: normalizeModelForCli(prev?.preferredCli ?? DEFAULT_ACTIVE_CLI, modelId),
+      }));
     }
-  }, [projectId, preference?.preferredCli]);
-
+  }, [projectId, parsePreference]);
 
   // Load on mount
   useEffect(() => {

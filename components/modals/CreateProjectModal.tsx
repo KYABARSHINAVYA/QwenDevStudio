@@ -9,110 +9,32 @@ import type { CLIStatus } from '@/types/cli';
 
 import type { CreateProjectCLIOption, GlobalSettings } from '@/types/client';
 
+
+
 type CLIOption = CreateProjectCLIOption;
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
 
-const DEFAULT_MODEL_ID = getDefaultModelForCli('gemini');
+const DEFAULT_MODEL_ID = getDefaultModelForCli('ollama');
 
 const sanitizeModel = (cli: string, model?: string | null) => normalizeModelId(cli, model);
 
 const CLI_OPTIONS: CLIOption[] = [
   {
-    id: 'claude',
-    name: 'Claude Code',
-    icon: '🤖',
-    description: 'Anthropic Claude with advanced reasoning',
-    color: 'from-orange-500 to-red-600',
-    downloadUrl: 'https://github.com/anthropics/claude-code',
-    installCommand: 'npm install -g @anthropic-ai/claude-code',
-    models: getModelDefinitionsForCli('claude').map(({ id, name, description, supportsImages }) => ({
-      id,
-      name,
-      description,
-      supportsImages,
-    })),
-    features: ['Advanced reasoning', 'Code generation', '1M context window'],
-  },
-  {
-    id: 'gemini',
-    name: 'Gemini',
-    icon: 'G',
-    description: 'Google Gemini API generation without Claude login',
-    color: 'from-blue-500 to-cyan-500',
-    downloadUrl: 'https://ai.google.dev/',
-    installCommand: 'Set GEMINI_API_KEY in .env.local',
-    models: getModelDefinitionsForCli('gemini').map(({ id, name, description, supportsImages }) => ({
-      id,
-      name,
-      description,
-      supportsImages,
-    })),
-    features: ['No Claude login', 'Free API tier', 'Writes generated project files'],
-  },
-  {
-    id: 'codex',
-    name: 'Codex CLI',
-    icon: '🧠',
-    description: 'OpenAI Codex agent with GPT-5 support',
-    color: 'from-slate-900 to-gray-700',
-    downloadUrl: 'https://github.com/openai/codex',
-    installCommand: 'npm install -g @openai/codex',
-    models: getModelDefinitionsForCli('codex').map(({ id, name, description, supportsImages }) => ({
-      id,
-      name,
-      description,
-      supportsImages,
-    })),
-    features: ['Autonomous apply_patch', 'OpenAI GPT-5 access', 'Web search integration'],
-  },
-  {
-    id: 'cursor',
-    name: 'Cursor Agent',
-    icon: '🖱️',
-    description: 'Cursor CLI with multi-model routing and session resume',
-    color: 'from-slate-500 to-gray-600',
-    downloadUrl: 'https://docs.cursor.com/en/cli/overview',
-    installCommand: 'curl https://cursor.com/install -fsS | bash',
-    models: getModelDefinitionsForCli('cursor').map(({ id, name, description, supportsImages }) => ({
-      id,
-      name,
-      description,
-      supportsImages,
-    })),
-    features: ['Autonomous workflow', 'Multi-model router', 'Session resume support'],
-  },
-  {
-    id: 'qwen',
-    name: 'Qwen Coder',
-    icon: '🛠️',
-    description: 'Alibaba Qwen Code CLI with sandboxed tooling',
+    id: 'ollama',
+    name: 'Ollama',
+    icon: 'O',
+    description: 'Local Ollama generation with Mistral',
     color: 'from-emerald-500 to-teal-600',
-    downloadUrl: 'https://github.com/QwenLM/qwen-code',
-    installCommand: 'npm install -g @qwen-code/qwen-code',
-    models: getModelDefinitionsForCli('qwen').map(({ id, name, description, supportsImages }) => ({
+    downloadUrl: 'https://ollama.com/',
+    installCommand: 'ollama pull mistral',
+    models: getModelDefinitionsForCli('ollama').map(({ id, name, description, supportsImages }) => ({
       id,
       name,
       description,
       supportsImages,
     })),
-    features: ['Edit/write tools', 'Sandbox approval modes', 'Great for open-source workflows'],
-  },
-  {
-    id: 'glm',
-    name: 'GLM CLI',
-    icon: '🌐',
-    description: 'Zhipu GLM agent running via Claude Code runtime',
-    color: 'from-blue-500 to-indigo-600',
-    downloadUrl: 'https://docs.z.ai/devpack/tool/claude',
-    installCommand: 'zai devpack install claude',
-    models: getModelDefinitionsForCli('glm').map(({ id, name, description, supportsImages }) => ({
-      id,
-      name,
-      description,
-      supportsImages,
-    })),
-    features: ['Claude-compatible runtime', 'GLM 4.6 reasoning', 'Text-only mode'],
+    features: ['Local runtime', 'Mistral latest', 'No Claude provider'],
   },
 ];
 

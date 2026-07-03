@@ -13,13 +13,16 @@ export interface GlobalSettings {
 }
 
 const DEFAULT_SETTINGS: GlobalSettings = {
-  default_cli: 'gemini',
+  default_cli: 'ollama',
   cli_settings: {
+    ollama: {
+      model: getDefaultModelForCli('ollama'),
+    },
     gemini: {
-      model: getDefaultModelForCli('gemini'),
+      model: getDefaultModelForCli('ollama'),
     },
     claude: {
-      model: getDefaultModelForCli('claude'),
+      model: getDefaultModelForCli('ollama'),
     },
     codex: {
       model: getDefaultModelForCli('codex'),
@@ -41,7 +44,7 @@ function normalizeDefaultCli(cli: unknown): string {
     return DEFAULT_SETTINGS.default_cli;
   }
   const normalized = cli.trim().toLowerCase();
-  return normalized === 'claude' ? 'gemini' : normalized;
+  return normalized === 'claude' || normalized === 'gemini' || normalized === 'mistral' ? 'ollama' : normalized;
 }
 
 async function ensureDataDir(): Promise<void> {

@@ -1,4 +1,3 @@
-import { CLAUDE_MODEL_DEFINITIONS } from '@/lib/constants/claudeModels';
 import { CODEX_MODEL_DEFINITIONS } from '@/lib/constants/codexModels';
 import { CURSOR_MODEL_DEFINITIONS } from '@/lib/constants/cursorModels';
 import { QWEN_MODEL_DEFINITIONS } from '@/lib/constants/qwenModels';
@@ -8,7 +7,7 @@ import { GLM_MODEL_DEFINITIONS } from '@/lib/constants/glmModels';
  * Frontend CLI Type Definitions (claude-only variant)
  */
 
-export type CLIType = 'claude' | 'cursor' | 'codex' | 'gemini' | 'qwen' | 'glm';
+export type CLIType = 'ollama' | 'claude' | 'cursor' | 'codex' | 'gemini' | 'qwen' | 'glm';
 
 export interface CLIModel {
   id: string;
@@ -53,42 +52,20 @@ export interface CLIPreference {
 
 export const CLI_OPTIONS: CLIOption[] = [
   {
-    id: 'claude',
-    name: 'Claude Code',
-    description: 'Anthropic Claude with advanced reasoning',
-    icon: '/claude.png',
+    id: 'ollama',
+    name: 'Ollama',
+    description: 'Local Ollama runtime using Mistral',
+    icon: '/glm.svg',
     available: true,
     configured: true,
     enabled: true,
-    color: 'from-orange-500 to-red-600',
-    brandColor: '#DE7356',
-    downloadUrl: 'https://docs.anthropic.com/en/docs/claude-code/overview',
-    installCommand: 'npm install -g @anthropic-ai/claude-code',
-    features: ['Advanced reasoning', 'Code generation', '1M context window'],
-    models: CLAUDE_MODEL_DEFINITIONS.map(({ id, name, description, supportsImages }) => ({
-      id,
-      name,
-      description,
-      supportsImages,
-    })),
-  },
-  {
-    id: 'gemini',
-    name: 'Gemini',
-    description: 'Google Gemini API file-generation agent',
-    icon: '/gemini.png',
-    available: true,
-    configured: true,
-    enabled: true,
-    color: 'from-blue-500 to-cyan-500',
-    brandColor: '#4285F4',
-    downloadUrl: 'https://ai.google.dev/',
-    installCommand: 'Set GEMINI_API_KEY in .env.local',
-    features: ['Free API tier', 'Project file generation', 'No Claude login required'],
+    color: 'from-emerald-500 to-teal-600',
+    brandColor: '#11A97D',
+    downloadUrl: 'https://ollama.com/',
+    installCommand: 'ollama pull mistral',
+    features: ['Local model runtime', 'No Claude provider', 'Mistral latest'],
     models: [
-      { id: 'gemini-1.5-flash', name: 'Gemini 1.5 Flash' },
-      { id: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro' },
-      { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash' },
+      { id: 'qwen2.5-coder:14b', name: 'Qwen 2.5 Coder', supportsImages: false },
     ],
   },
   {

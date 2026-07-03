@@ -46,8 +46,20 @@ export interface HeartbeatInfo {
 }
 
 export interface PreviewEventInfo {
-  message: string;
+  message?: string;
   severity?: 'info' | 'warning' | 'error';
+}
+
+export interface PipelineEventInfo {
+  requestId?: string | null;
+  attempt?: number;
+  maxAttempts?: number;
+  message?: string;
+  errors?: string;
+  logs?: string[];
+  files?: string[];
+  affectedFiles?: string[];
+  url?: string;
 }
 
 export type RealtimeEvent =
@@ -56,5 +68,12 @@ export type RealtimeEvent =
   | { type: 'error'; error: string; data?: unknown }
   | { type: 'connected'; data: ConnectionInfo }
   | { type: 'heartbeat'; data: HeartbeatInfo }
+  | { type: 'preview'; data: { url?: string; message?: string } }
   | { type: 'preview_error'; data: PreviewEventInfo }
-  | { type: 'preview_success'; data: PreviewEventInfo };
+  | { type: 'preview_success'; data: PreviewEventInfo }
+  | { type: 'build_started'; data: PipelineEventInfo }
+  | { type: 'build_success'; data: PipelineEventInfo }
+  | { type: 'build_failed'; data: PipelineEventInfo }
+  | { type: 'repair_started'; data: PipelineEventInfo }
+  | { type: 'repair_finished'; data: PipelineEventInfo }
+  | { type: 'preview_started'; data: PipelineEventInfo };

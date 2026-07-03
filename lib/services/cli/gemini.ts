@@ -5,6 +5,10 @@ import { streamManager } from "@/lib/services/stream";
 import { createMessage } from "@/lib/services/message";
 import { serializeMessage, createRealtimeMessage } from "@/lib/serializers/chat";
 import { loadGlobalSettings } from "@/lib/services/settings";
+import { runGeneratedFilePipeline, type GeneratedFile } from "@/lib/utils/generationPipeline";
+import { ensureClientDirective } from "@/lib/utils/clientComponentValidator";
+import { normalizeGeneratedPath } from "@/lib/utils/pathValidator";
+import { scaffoldBasicNextApp } from "@/lib/utils/scaffold";
 import {
   markUserRequestAsRunning,
   markUserRequestAsCompleted,
@@ -12,6 +16,7 @@ import {
 } from "@/lib/services/user-requests";
 
 interface GeminiFile {
+
   path: string;
   content: string;
 }
@@ -98,6 +103,15 @@ async function listProjectFiles(projectPath: string): Promise<string[]> {
   return results;
 }
 
+function inferAllowedPathPrefixes(instruction: string): string[] | undefined {
+  const match = instruction.match(/\b(?:create|add|build|make)\s+(?:a\s+|an\s+|the\s+)?([a-z0-9-]+)\s+page\b/i);
+  const route = match?.[1]?.toLowerCase();
+  if (!route || ["home", "main", "landing", "index"].includes(route)) {
+    return undefined;
+  }
+  return [`app/${route}/`];
+}
+
 function extractJson(text: string): GeminiPlan {
   const fenced = text.match(/```json\s*([\s\S]*?)```/i);
   const candidate = fenced?.[1] ?? text;
@@ -118,17 +132,12 @@ function extractJson(text: string): GeminiPlan {
   }
 }
 
-function safeFilePath(projectPath: string, filePath: string): string {
-  const normalized = filePath.replace(/\\/g, "/").replace(/^\/+/, "");
-  if (!normalized || normalized.includes("..")) {
-    throw new Error(`Unsafe file path from Gemini: ${filePath}`);
-  }
-  const absolute = path.resolve(projectPath, normalized);
-  const relative = path.relative(projectPath, absolute);
-  if (relative.startsWith("..") || path.isAbsolute(relative)) {
-    throw new Error(`Gemini tried to write outside the project: ${filePath}`);
-  }
-  return absolute;
+function parseGeneratedFiles(raw: string): GeneratedFile[] {
+  const plan = extractJson(raw);
+  return (plan.files ?? []).filter(
+    (file): file is GeminiFile =>
+      typeof file?.path === "string" && typeof file?.content === "string"
+  );
 }
 
 function inferMimeType(filePath: string): string {
@@ -184,50 +193,39 @@ async function readInlineImages(instruction: string): Promise<GeminiInlineImage[
   return images;
 }
 
-async function callGemini(
+async function callOllama(
   prompt: string,
-  model: string,
-  apiKey: string,
-  images: GeminiInlineImage[] = []
+  model: string
 ): Promise<string> {
-  const parts: GeminiRequestPart[] = [{ text: prompt }];
-  for (const image of images) {
-    parts.push({
-      inlineData: {
-        mimeType: image.mimeType,
-        data: image.data,
-      },
-    });
-  }
+  console.log("Model sent to Ollama:", model);
+  const response = await fetch("http://localhost:11434/api/generate", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      prompt,
+      stream: false
+    }),
+  });
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: "application/json",
-        },
-      }),
-    }
-  );
+  if (!response.ok) {
+    throw new Error(`Ollama request failed: ${response.status}`);
+  }
 
   const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data?.error?.message || `Gemini request failed with status ${response.status}`);
-  }
 
-  return data?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("\n") ?? "";
+  return data.response || "";
 }
+
+  
 
 async function executeGemini(
   projectId: string,
   projectPath: string,
   instruction: string,
-  model = "gemini-1.5-flash",
+  model = "qwen2.5-coder:14b",
   requestId?: string
 ): Promise<void> {
   const apiKey = await getGeminiApiKey();
@@ -236,7 +234,9 @@ async function executeGemini(
   }
 
   const absoluteProjectPath = await ensureProjectPath(projectPath);
+  await scaffoldBasicNextApp(absoluteProjectPath, projectId);
   const files = await listProjectFiles(absoluteProjectPath);
+  const allowedPathPrefixes = inferAllowedPathPrefixes(instruction);
   const inlineImages = await readInlineImages(instruction);
 
   const publishStatus = (status: string, message: string) => {
@@ -264,8 +264,23 @@ Rules:
 - Write complete files, not patches.
 - Keep paths relative to the project root.
 - Do not include node_modules, .next, dist, build, or .git.
-- For new apps, include package.json, README.md, app/page.tsx, app/layout.tsx, app/globals.css, and config files as needed.
-- Use Next.js App Router, TypeScript, and Tailwind CSS.
+- Return only the JSON object. Do not include markdown, explanations, or code fences.
+- No comments, placeholders, pseudo-code, or invalid imports.
+- Use only existing dependencies.
+- Code must compile with npm run build.
+- Use Next.js 15 App Router only.
+- Never create files inside pages/.
+- Every route must be named page.tsx.
+- Keep the root layout at app/layout.tsx.
+- Never create _app.tsx, _document.tsx, or next.config.ts.
+- Use next/navigation instead of next/router.
+- If React hooks are used, the file must start with "use client";.
+- Put route CSS Modules beside their page, for example app/login/page.tsx and app/login/login.module.css.
+- Put global styles only in app/globals.css.
+- Convert invalid paths like pages/login/index.tsx to app/login/page.tsx.
+- Base files already exist: app/layout.tsx, app/page.tsx, app/globals.css, package.json, tsconfig.json, and next.config.js.
+- For route-only requests, create files only inside the requested app route folder.
+- Use TypeScript and Tailwind CSS.
 
 Current project files:
 ${files.length > 0 ? files.join("\n") : "(empty project)"}
@@ -277,36 +292,85 @@ User request:
 ${instruction}
 `.trim();
 
-    const raw = await callGemini(prompt, model, apiKey, inlineImages);
+    const raw = await callOllama(
+  prompt,
+  model
+);
     console.log("Gemini Raw Response:", raw);
     const plan = extractJson(raw);
-    const generatedFiles = (plan.files ?? []).filter(
+    let generatedFiles = (plan.files ?? []).filter(
       (file): file is GeminiFile =>
         typeof file?.path === "string" && typeof file?.content === "string"
     );
+    generatedFiles = generatedFiles.map((file) => ({
+      ...file,
+      path: normalizeGeneratedPath(file.path),
+      content: ensureClientDirective(file.content),
+    }));
 
     if (generatedFiles.length === 0) {
       throw new Error("Gemini did not return any files to write.");
     }
 
-    for (const file of generatedFiles) {
-      const target = safeFilePath(absoluteProjectPath, file.path);
-      await fs.mkdir(path.dirname(target), { recursive: true });
-      await fs.writeFile(target, file.content, "utf8");
+    const pipeline = await runGeneratedFilePipeline({
+      projectId,
+      projectPath: absoluteProjectPath,
+      provider: "Gemini",
+      files: generatedFiles,
+      requestId,
+      maxRetries: 3,
+      allowedPathPrefixes,
+      logger: (line) => console.log(line),
+      onFileWritten: async (file) => {
+        const toolMessage = await createMessage({
+          projectId,
+          role: "tool",
+          messageType: "tool_use",
+          content: `Created/updated ${file.relativePath}`,
+          metadata: { cli_type: "gemini", action: "Created", filePath: file.relativePath },
+          cliSource: "gemini",
+          requestId,
+        });
+        streamManager.publish(projectId, {
+          type: "message",
+          data: serializeMessage(toolMessage, { requestId }),
+        });
+      },
+      repair: async ({ buildErrors, affectedFiles }) => {
+        const repairPrompt = `
+Build failed.
 
-      const toolMessage = await createMessage({
-        projectId,
-        role: "tool",
-        messageType: "tool_use",
-        content: `Created/updated ${file.path}`,
-        metadata: { cli_type: "gemini", action: "Created", filePath: file.path },
-        cliSource: "gemini",
-        requestId,
-      });
-      streamManager.publish(projectId, {
-        type: "message",
-        data: serializeMessage(toolMessage, { requestId }),
-      });
+Fix ONLY the affected files.
+
+Return ONLY valid JSON with this shape:
+{
+  "files": [
+    { "path": "relative/file/path.tsx", "content": "complete file content" }
+  ]
+}
+
+Do not regenerate successful files.
+No markdown. No explanations. No comments. No placeholders. No pseudo-code.
+Use Next.js App Router, TypeScript, next/navigation, and existing dependencies only.
+
+Build errors:
+${buildErrors}
+
+Affected files:
+${affectedFiles.map((file) => `--- ${file.relativePath} ---\n${file.content}`).join("\n\n")}
+`.trim();
+        const repairedRaw = await callOllama(repairPrompt, model);
+        const repairedFiles = parseGeneratedFiles(repairedRaw);
+        if (repairedFiles.length === 0) {
+          throw new Error("Gemini repair did not return any corrected files.");
+        }
+        return repairedFiles;
+      },
+    });
+
+    if (!pipeline.success) {
+      const errors = pipeline.build.logs.slice(-120).join("\n");
+      throw new Error(errors || "Build failed after repair attempts.");
     }
 
     const content =
@@ -317,7 +381,7 @@ ${instruction}
       role: "assistant",
       messageType: "chat",
       content,
-      metadata: { cli_type: "gemini", files: generatedFiles.map((file) => file.path) },
+      metadata: { cli_type: "gemini", files: pipeline.files.map((file) => file.relativePath) },
       cliSource: "gemini",
       requestId,
     });
@@ -354,7 +418,7 @@ export async function initializeNextJsProject(
   projectId: string,
   projectPath: string,
   initialPrompt: string,
-  model = "gemini-1.5-flash",
+  model = "qwen2.5-coder:14b",
   requestId?: string
 ): Promise<void> {
   await executeGemini(projectId, projectPath, initialPrompt, model, requestId);
@@ -364,7 +428,7 @@ export async function applyChanges(
   projectId: string,
   projectPath: string,
   instruction: string,
-  model = "gemini-1.5-flash",
+  model = "qwen2.5-coder:14b",
   _sessionId?: string,
   requestId?: string
 ): Promise<void> {

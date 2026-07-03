@@ -261,6 +261,9 @@ export default function ChatPage() {
   const deployPollRef = useRef<NodeJS.Timeout | null>(null);
   const [isStartingPreview, setIsStartingPreview] = useState(false);
   const [previewInitializationMessage, setPreviewInitializationMessage] = useState('Starting development server...');
+  const [buildErrors, setBuildErrors] = useState<string | null>(null);
+  const [isBuilding, setIsBuilding] = useState(false);
+  const [isRepairing, setIsRepairing] = useState(false);
   const [cliStatuses, setCliStatuses] = useState<Record<string, CliStatusSnapshot>>({});
   const [conversationId, setConversationId] = useState<string>(() => {
     if (typeof window !== 'undefined' && window.crypto?.randomUUID) {
@@ -1999,6 +2002,48 @@ const persistProjectPreferences = useCallback(
   // Handle project status updates via callback from ChatLog
   const handleProjectStatusUpdate = (status: string, message?: string) => {
     const previousStatus = projectStatus;
+
+    if (status === 'build_started') {
+      setIsBuilding(true);
+      setIsRepairing(false);
+      setBuildErrors(null);
+      setPreviewInitializationMessage('Building project...');
+      return;
+    }
+
+    if (status === 'build_success') {
+      setIsBuilding(false);
+      setIsRepairing(false);
+      setBuildErrors(null);
+      setPreviewInitializationMessage('Preview ready!');
+      return;
+    }
+
+    if (status === 'build_failed') {
+      setIsBuilding(false);
+      setBuildErrors(message || 'Build failed');
+      setPreviewInitializationMessage('Build failed');
+      return;
+    }
+
+    if (status === 'repair_started') {
+      setIsRepairing(true);
+      setPreviewInitializationMessage('Repairing project...');
+      return;
+    }
+
+    if (status === 'repair_finished') {
+      setIsRepairing(false);
+      setPreviewInitializationMessage('Repair finished');
+      return;
+    }
+
+    if (status === 'preview') {
+      setIsBuilding(false);
+      setIsRepairing(false);
+      setBuildErrors(null);
+      return;
+    }
     
     // Ignore if status is the same (prevent duplicates)
     if (previousStatus === status) {
@@ -2298,6 +2343,10 @@ const persistProjectPreferences = useCallback(
                   setIsSseFallbackActive(active);
                 }}
                 onProjectStatusUpdate={handleProjectStatusUpdate}
+                onPreviewUrlUpdate={(url) => {
+                  setPreviewUrl(url);
+                  setCurrentRoute('/');
+                }}
                 startRequest={startRequest}
                 completeRequest={completeRequest}
               />
@@ -2650,6 +2699,20 @@ const persistProjectPreferences = useCallback(
                   >
                 {previewUrl ? (
                   <div className="relative w-full h-full bg-gray-100 flex items-center justify-center">
+                    {(isBuilding || isRepairing || buildErrors) && (
+                      <div className="absolute left-4 top-4 z-20 max-w-xl rounded-md border border-gray-200 bg-white px-4 py-3 text-sm shadow-lg">
+                        {isBuilding && <p className="font-medium text-gray-800">Building project...</p>}
+                        {isRepairing && <p className="font-medium text-gray-800">Repairing project...</p>}
+                        {buildErrors && (
+                          <div>
+                            <p className="font-medium text-red-700">Build failed:</p>
+                            <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-xs text-red-700">
+                              {buildErrors}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <div 
                       className={`bg-white ${
                         deviceMode === 'mobile' 
@@ -2801,6 +2864,20 @@ const persistProjectPreferences = useCallback(
                       </MotionDiv>
                     ) : (
                     <div className="text-center">
+                      {(isBuilding || isRepairing || buildErrors) && (
+                        <div className="mx-auto mb-6 max-w-xl rounded-md border border-gray-200 bg-white px-4 py-3 text-left text-sm shadow-sm">
+                          {isBuilding && <p className="font-medium text-gray-800">Building project...</p>}
+                          {isRepairing && <p className="font-medium text-gray-800">Repairing project...</p>}
+                          {buildErrors && (
+                            <div>
+                              <p className="font-medium text-red-700">Build failed:</p>
+                              <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-red-700">
+                                {buildErrors}
+                              </pre>
+                            </div>
+                          )}
+                        </div>
+                      )}
                       <MotionDiv
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}

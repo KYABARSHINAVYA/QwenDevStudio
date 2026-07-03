@@ -13,6 +13,13 @@ const PROJECTS_DIR_ABSOLUTE = path.isAbsolute(PROJECTS_DIR)
   ? PROJECTS_DIR
   : path.resolve(process.cwd(), PROJECTS_DIR);
 
+function normalizePreferredCli(cli?: string | null): string {
+  const normalized = cli?.trim().toLowerCase();
+  return normalized === 'ollama' || normalized === 'mistral' || normalized === 'mistral:latest'
+    ? 'ollama'
+    : 'ollama';
+}
+
 /**
  * Retrieve all projects
  */
@@ -24,7 +31,8 @@ export async function getAllProjects(): Promise<Project[]> {
   });
   return projects.map(project => ({
     ...project,
-    selectedModel: normalizeModelId(project.preferredCli ?? 'gemini', project.selectedModel ?? undefined),
+    preferredCli: normalizePreferredCli(project.preferredCli),
+    selectedModel: normalizeModelId('ollama', project.selectedModel ?? undefined),
   })) as Project[];
 }
 
@@ -38,7 +46,8 @@ export async function getProjectById(id: string): Promise<Project | null> {
   if (!project) return null;
   return {
     ...project,
-    selectedModel: normalizeModelId(project.preferredCli ?? 'gemini', project.selectedModel ?? undefined),
+    preferredCli: normalizePreferredCli(project.preferredCli),
+    selectedModel: normalizeModelId('ollama', project.selectedModel ?? undefined),
   } as Project;
 }
 
@@ -58,8 +67,8 @@ export async function createProject(input: CreateProjectInput): Promise<Project>
       description: input.description,
       initialPrompt: input.initialPrompt,
       repoPath: projectPath,
-      preferredCli: input.preferredCli || 'gemini',
-      selectedModel: normalizeModelId(input.preferredCli || 'gemini', input.selectedModel ?? getDefaultModelForCli(input.preferredCli || 'gemini')),
+      preferredCli: normalizePreferredCli(input.preferredCli),
+      selectedModel: normalizeModelId('ollama', input.selectedModel ?? getDefaultModelForCli('ollama')),
       status: 'idle',
       templateType: 'nextjs',
       lastActiveAt: new Date(),
@@ -71,7 +80,8 @@ export async function createProject(input: CreateProjectInput): Promise<Project>
   console.log(`[ProjectService] Created project: ${project.id}`);
   return {
     ...project,
-    selectedModel: normalizeModelId(project.preferredCli ?? 'gemini', project.selectedModel ?? undefined),
+    preferredCli: normalizePreferredCli(project.preferredCli),
+    selectedModel: normalizeModelId('ollama', project.selectedModel ?? undefined),
   } as Project;
 }
 
@@ -86,7 +96,7 @@ export async function updateProject(
     where: { id },
     select: { preferredCli: true },
   });
-  const targetCli = input.preferredCli ?? existing?.preferredCli ?? 'gemini';
+  const targetCli = normalizePreferredCli(input.preferredCli ?? existing?.preferredCli);
   const normalizedModel = input.selectedModel
     ? normalizeModelId(targetCli, input.selectedModel)
     : undefined;
@@ -95,6 +105,7 @@ export async function updateProject(
     where: { id },
     data: {
       ...input,
+      preferredCli: normalizePreferredCli(input.preferredCli ?? existing?.preferredCli),
       ...(input.selectedModel
         ? { selectedModel: normalizedModel }
         : {}),
@@ -105,7 +116,8 @@ export async function updateProject(
   console.log(`[ProjectService] Updated project: ${id}`);
   return {
     ...project,
-    selectedModel: normalizeModelId(project.preferredCli ?? 'gemini', project.selectedModel ?? undefined),
+    preferredCli: normalizePreferredCli(project.preferredCli),
+    selectedModel: normalizeModelId('ollama', project.selectedModel ?? undefined),
   } as Project;
 }
 
@@ -181,9 +193,9 @@ export async function getProjectCliPreference(projectId: string): Promise<Projec
   }
 
   return {
-    preferredCli: project.preferredCli ?? 'gemini',
+    preferredCli: normalizePreferredCli(project.preferredCli),
     fallbackEnabled: project.fallbackEnabled ?? false,
-    selectedModel: normalizeModelId(project.preferredCli ?? 'gemini', project.selectedModel ?? undefined),
+    selectedModel: normalizeModelId('ollama', project.selectedModel ?? undefined),
   };
 }
 
@@ -195,12 +207,12 @@ export async function updateProjectCliPreference(
     where: { id: projectId },
     select: { preferredCli: true },
   });
-  const targetCli = input.preferredCli ?? existing?.preferredCli ?? 'gemini';
+  const targetCli = normalizePreferredCli(input.preferredCli ?? existing?.preferredCli);
 
   const result = await prisma.project.update({
     where: { id: projectId },
     data: {
-      ...(input.preferredCli ? { preferredCli: input.preferredCli } : {}),
+      preferredCli: targetCli,
       ...(typeof input.fallbackEnabled === 'boolean'
         ? { fallbackEnabled: input.fallbackEnabled }
         : {}),
@@ -219,8 +231,8 @@ export async function updateProjectCliPreference(
   });
 
   return {
-    preferredCli: result.preferredCli ?? 'gemini',
+    preferredCli: normalizePreferredCli(result.preferredCli),
     fallbackEnabled: result.fallbackEnabled ?? false,
-    selectedModel: normalizeModelId(result.preferredCli ?? 'gemini', result.selectedModel ?? undefined),
+    selectedModel: normalizeModelId('ollama', result.selectedModel ?? undefined),
   };
 }

@@ -732,6 +732,11 @@ export async function executeClaude(
 - Use Next.js 15 App Router
 - Use TypeScript
 - Use Tailwind CSS for styling
+- Never create pages/, _app.tsx, _document.tsx, or next.config.ts
+- Keep routes in app/**/page.tsx and keep the root layout at app/layout.tsx
+- Use next/navigation instead of next/router
+- Add "use client"; to files that use React hooks
+- Place route CSS Modules beside their page and put global styles only in app/globals.css
 - Write clean, production-ready code
 - Follow best practices
 - The platform automatically installs dependencies and manages the preview dev server. Do not run package managers or dev-server commands yourself; rely on the existing preview.
@@ -1173,6 +1178,7 @@ Create a new Next.js 15 application with the following requirements:
 ${initialPrompt}
 
 Use App Router, TypeScript, and Tailwind CSS.
+Never create pages/, _app.tsx, _document.tsx, or next.config.ts. Keep routes in app/**/page.tsx, keep the root layout at app/layout.tsx, use next/navigation, and add "use client"; to files that use React hooks.
 Set up the basic project structure and implement the requested features.
 `.trim();
 

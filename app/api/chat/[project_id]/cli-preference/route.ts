@@ -33,24 +33,9 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     }
 
     const update = {
-      preferredCli:
-        typeof body.preferredCli === 'string'
-          ? body.preferredCli
-          : typeof body.preferred_cli === 'string'
-          ? body.preferred_cli
-          : undefined,
-      fallbackEnabled:
-        typeof body.fallbackEnabled === 'boolean'
-          ? body.fallbackEnabled
-          : typeof body.fallback_enabled === 'boolean'
-          ? body.fallback_enabled
-          : undefined,
-      selectedModel:
-        typeof body.selectedModel === 'string'
-          ? body.selectedModel
-          : typeof body.selected_model === 'string'
-          ? body.selected_model
-          : undefined,
+      preferredCli: 'ollama',
+      fallbackEnabled: false,
+      selectedModel: 'llama3.2:latest',
     };
 
     const updated = await updateProjectCliPreference(project_id, update);

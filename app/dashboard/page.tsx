@@ -1,16 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef } from "react";
+import { useWebSocket } from "@/hooks/useWebSocket";
+
 
 export default function DashboardPage() {
-  const stats = [
+  const router = useRouter();
+  const [creating, setCreating] = useState(false);
+
+  // Real-time state
+  const [stats, setStats] = useState([
     { title: "Projects", value: 3 },
     { title: "Containers", value: 1 },
     { title: "Sessions", value: 2 },
     { title: "Generated Apps", value: 5 },
-  ];
+  ]);
 
-  const projects = [
+  const [projects, setProjects] = useState([
     {
       name: "Expense Tracker",
       status: "Running",
@@ -26,9 +34,9 @@ export default function DashboardPage() {
       status: "Running",
       runtime: "Gemini Container",
     },
-  ];
+  ]);
 
-  const containers = [
+  const [containers, setContainers] = useState([
     {
       id: "container-001",
       image: "node:20-bookworm",
@@ -43,15 +51,165 @@ export default function DashboardPage() {
       cpu: "0%",
       ram: "0MB",
     },
-  ];
+  ]);
 
-  const logs = [
+  const [logs, setLogs] = useState([
     "[10:21:02] Container started",
     "[10:21:05] Installing dependencies",
     "[10:21:11] Creating Next.js project",
     "[10:21:20] Generating dashboard page",
     "[10:21:35] Build successful",
-  ];
+  ]);
+
+  // UI refs
+  const containersRef = useRef<HTMLElement | null>(null);
+
+  const handleViewContainers = () => {
+    if (containersRef.current) {
+      containersRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+      setLogs((l) => [`[ui] Focused containers`, ...l]);
+    }
+  };
+
+  const handleDownloads = async () => {
+    setLogs((l) => [`[ui] Download requested`, ...l]);
+    try {
+      // Try to notify server via websocket first
+      sendMessage?.({ type: "download_request" });
+      // Best-effort fetch fallback
+      await fetch("/api/downloads", { method: "POST" }).catch(() => null);
+    } catch (err) {
+      console.warn("Download request failed:", err);
+    }
+  };
+
+  // WebSocket hookup for realtime updates (project-level channel 'dashboard')
+  const { isConnected, sendMessage } = useWebSocket({
+    projectId: "dashboard",
+    onStatus: (status, data) => {
+      try {
+        if (!data) return;
+        // Generic handlers for common realtime event types
+        if ((data as any).type === "container_update") {
+          setContainers((prev) => {
+            // naive merge: replace by id when present
+            const incoming = (data as any).containers as any[];
+            if (!incoming) return prev;
+            const map = new Map(prev.map((c) => [c.id, c]));
+            incoming.forEach((c) => map.set(c.id, { ...map.get(c.id), ...c }));
+            return Array.from(map.values());
+          });
+        }
+
+        if ((data as any).type === "stats") {
+          const incoming = (data as any).stats as { title: string; value: number }[];
+          if (incoming) setStats(incoming);
+        }
+
+        if ((data as any).type === "log") {
+          const msg = (data as any).message as string;
+          if (msg) setLogs((l) => [msg, ...l].slice(0, 200));
+        }
+      } catch (err) {
+        console.error("Failed to handle realtime status event:", err);
+      }
+    },
+  });
+
+  useEffect(() => {
+    if (isConnected) {
+      setLogs((l) => [`[realtime] Connected to dashboard channel`, ...l]);
+    } else {
+      setLogs((l) => [`[realtime] Disconnected from dashboard channel`, ...l]);
+    }
+  }, [isConnected]);
+
+  // Require auth - redirect to login if not authenticated
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('claudable_current_user');
+      if (!raw) {
+        router.push('/login');
+      }
+    } catch (err) {
+      router.push('/login');
+    }
+  }, [router]);
+
+  const handleCreateProject = async () => {
+  try {
+    setCreating(true);
+      const projectId = `project-${Date.now()}`;
+
+      // Optimistic UI update
+      const newProject = {
+        name: `New Project ${new Date().toLocaleTimeString()}`,
+        status: "Creating",
+        runtime: "Pending",
+      };
+      setProjects((p) => [newProject, ...p]);
+      setStats((s) => s.map((st) => (st.title === "Projects" ? { ...st, value: st.value + 1 } : st)));
+
+      const response = await fetch("/api/projects", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          project_id: projectId,
+          name: "New AI Project",
+          initialPrompt: "Build a cloud native application",
+          preferredCli: "ollama",
+          selectedModel: "qwen2.5-coder:14b",
+          description: "Cloud-native AI generated application",
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        console.error(result);
+        alert("Failed to create project");
+        // rollback optimistic update
+        setProjects((p) => p.filter((proj) => proj !== newProject));
+        setStats((s) => s.map((st) => (st.title === "Projects" ? { ...st, value: Math.max(0, st.value - 1) } : st)));
+        return;
+      }
+
+      console.log("Project created:", result);
+
+      // persist project locally so Projects page can show it
+      try {
+        const raw = localStorage.getItem('projects');
+        const stored = raw ? JSON.parse(raw) as any[] : [];
+        const projectRecord = {
+          id: projectId,
+          name: result?.name ?? newProject.name,
+          status: result?.status ?? 'Running',
+          runtime: result?.runtime ?? 'Container',
+          createdAt: Date.now(),
+        };
+        stored.unshift(projectRecord);
+        localStorage.setItem('projects', JSON.stringify(stored));
+      } catch (err) {
+        // ignore
+      }
+
+      // notify server via websocket if available
+      try {
+        sendMessage?.({ type: "project_created", project: result });
+      } catch {}
+
+      // navigate to project chat
+      router.push(`/${projectId}/chat`);
+  } catch (error) {
+    console.error(error);
+    alert("Error creating project");
+  } finally {
+    setCreating(false);
+  }
+};
+  
 
   return (
     <main className="min-h-screen bg-black text-white p-8">
@@ -63,6 +221,10 @@ export default function DashboardPage() {
 
         <p className="text-gray-400 text-lg">
           Build complete AI applications entirely in the cloud.
+        </p>
+
+        <p className="text-zinc-400 mt-2">
+          Recruiter tip: create a sample project to evaluate candidate work and quickly inspect running environments.
         </p>
       </div>
 
@@ -95,12 +257,15 @@ export default function DashboardPage() {
         </h2>
 
         <div className="flex flex-wrap gap-4">
-          <Link
-            href="/projects"
+          <button
+            onClick={handleCreateProject}
+            disabled={creating}
+            aria-label="Create a new project"
+            title="Create a new AI project"
             className="bg-blue-600 hover:bg-blue-700 px-6 py-3 rounded-lg"
           >
-            Create Project
-          </Link>
+            {creating ? "Creating..." : "Create New Project"}
+          </button>
 
           <Link
             href="/projects"
@@ -109,12 +274,22 @@ export default function DashboardPage() {
             Resume Project
           </Link>
 
-          <button className="bg-zinc-800 hover:bg-zinc-700 px-6 py-3 rounded-lg">
-            View Containers
+          <button
+            onClick={handleViewContainers}
+            aria-label="View running containers"
+            title="Scroll to running containers"
+            className="bg-zinc-800 hover:bg-zinc-700 px-6 py-3 rounded-lg"
+          >
+            Open Containers
           </button>
 
-          <button className="bg-zinc-800 hover:bg-zinc-700 px-6 py-3 rounded-lg">
-            Downloads
+          <button
+            onClick={handleDownloads}
+            aria-label="Request downloads"
+            title="Request downloadable artifacts"
+            className="bg-zinc-800 hover:bg-zinc-700 px-6 py-3 rounded-lg"
+          >
+            Request Downloads
           </button>
         </div>
       </section>
@@ -154,7 +329,12 @@ export default function DashboardPage() {
       </section>
 
       {/* Containers */}
-      <section className="mb-10">
+      <section
+        ref={(el) => {
+          containersRef.current = el;
+        }}
+        className="mb-10"
+      >
         <h2 className="text-2xl font-semibold mb-4">
           Running Containers
         </h2>

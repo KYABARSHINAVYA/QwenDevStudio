@@ -8,6 +8,7 @@ import fs from 'fs/promises';
 import { findAvailablePort } from '@/lib/utils/ports';
 import { getProjectById, updateProject, updateProjectStatus } from './project';
 import { scaffoldBasicNextApp } from '@/lib/utils/scaffold';
+import { normalizeNextAppRouterFiles } from '@/lib/utils/nextAppRouter';
 import { PREVIEW_CONFIG } from '@/lib/config/constants';
 
 const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
@@ -584,6 +585,11 @@ async function ensureDependencies(
   await runInstallWithPreferredManager(projectPath, env, logger);
 }
 
+export interface BuildResult {
+  success: boolean;
+  logs: string[];
+}
+
 export interface PreviewInfo {
   port: number | null;
   url: string | null;
@@ -609,6 +615,58 @@ class PreviewManager {
         }
       });
     };
+  }
+
+  public async buildProject(
+    projectId: string,
+    logger: (chunk: Buffer | string) => void,
+  ): Promise<BuildResult> {
+    const project = await getProjectById(projectId);
+    if (!project) {
+      throw new Error('Project not found');
+    }
+
+    const projectPath = project.repoPath
+      ? path.resolve(project.repoPath)
+      : path.join(process.cwd(), 'projects', projectId);
+
+    await fs.mkdir(projectPath, { recursive: true });
+    const logs: string[] = [];
+    const logLine = (message: string) => {
+      const formatted = `[PreviewManager] ${message}`;
+      logger(Buffer.from(`${formatted}\n`));
+      logs.push(formatted);
+    };
+
+    await ensureProjectRootStructure(projectPath, logLine);
+    await normalizeNextAppRouterFiles(projectPath, logLine);
+
+    try {
+      await fs.access(path.join(projectPath, 'package.json'));
+    } catch {
+      logLine(`Bootstrapping minimal Next.js app for project ${projectId}`);
+      await scaffoldBasicNextApp(projectPath, projectId);
+    }
+
+    const env: NodeJS.ProcessEnv = { ...process.env, CI: '1' };
+    if (!(await directoryExists(path.join(projectPath, 'node_modules')))) {
+      await runInstallWithPreferredManager(projectPath, env, logger);
+    } else {
+      logLine('Dependencies already installed; skipping install.');
+    }
+
+    const packageJson = await readPackageJson(projectPath);
+    if (packageJson?.scripts?.lint) {
+      await appendCommandLogs(npmCommand, ['run', 'lint', '--', '--max-warnings=0'], projectPath, env, logger);
+    }
+
+    try {
+      await appendCommandLogs(npmCommand, ['run', 'build'], projectPath, env, logger);
+      return { success: true, logs };
+    } catch (error) {
+      logger(Buffer.from(`[PreviewManager] Build failed: ${(error as Error).message}\n`));
+      return { success: false, logs };
+    }
   }
 
   public async installDependencies(projectId: string): Promise<{ logs: string[] }> {
@@ -782,7 +840,10 @@ class PreviewManager {
       await installPromise;
     };
 
-    await ensureWithLock();
+    const buildResult = await this.buildProject(projectId, log);
+    if (!buildResult.success) {
+      throw new Error('Preview launch aborted because build failed.');
+    }
 
     const packageJson = await readPackageJson(projectPath);
     const hasPredev = Boolean(packageJson?.scripts?.predev);

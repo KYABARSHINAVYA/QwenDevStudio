@@ -13,16 +13,18 @@ import { createMessage } from '@/lib/services/message';
 import { initializeNextJsProject as initializeClaudeProject, applyChanges as applyClaudeChanges } from '@/lib/services/cli/claude';
 import { initializeNextJsProject as initializeCodexProject, applyChanges as applyCodexChanges } from '@/lib/services/cli/codex';
 import { initializeNextJsProject as initializeCursorProject, applyChanges as applyCursorChanges } from '@/lib/services/cli/cursor';
-import { initializeNextJsProject as initializeQwenProject, applyChanges as applyQwenChanges } from '@/lib/services/cli/qwen';
+import { initializeNextJsProject as initializeQwenProject, applyChanges as applyQwenChanges, executeQwenProjectWorkflow } from '@/lib/services/cli/qwen';
 import { initializeNextJsProject as initializeGLMProject, applyChanges as applyGLMChanges } from '@/lib/services/cli/glm';
 import { initializeNextJsProject as initializeGeminiProject, applyChanges as applyGeminiChanges } from '@/lib/services/cli/gemini';
+import { initializeNextJsProject as initializeOllamaProject, applyChanges as applyOllamaChanges } from '@/lib/services/cli/ollama';
 import { getDefaultModelForCli, normalizeModelId } from '@/lib/constants/cliModels';
+import { DEFAULT_ACTIVE_CLI, sanitizeActiveCli } from '@/lib/utils/cliOptions';
 import { streamManager } from '@/lib/services/stream';
-import { getOrCreateContainer } from '@/lib/cloud/docker';
+
 import { sessionManager } from '@/lib/cloud/sessionManager';
 import type { ChatActRequest } from '@/types/backend';
 import { generateProjectId } from '@/lib/utils';
-import { previewManager } from '@/lib/services/preview';
+import { repairProject, type ProjectExecutor } from '@/lib/services/repairLoop';
 import path from 'path';
 import fs from 'fs/promises';
 import { randomUUID } from 'crypto';
@@ -52,11 +54,7 @@ function hasClaudeRuntimeConfig(): boolean {
 }
 
 function resolveRequestedCli(cli: string): string {
-  const normalized = cli.toLowerCase();
-  if (normalized === 'claude' && !hasClaudeRuntimeConfig()) {
-    return 'gemini';
-  }
-  return normalized;
+  return sanitizeActiveCli(cli, DEFAULT_ACTIVE_CLI);
 }
 
 const PROJECTS_DIR = process.env.PROJECTS_DIR || './data/projects';
@@ -86,6 +84,33 @@ function resolveProjectRoot(projectId: string, repoPath?: string | null): string
     return path.isAbsolute(repoPath) ? repoPath : path.resolve(process.cwd(), repoPath);
   }
   return path.join(PROJECTS_DIR_ABSOLUTE, projectId);
+}
+
+async function resolveRepoPath(projectPath: string): Promise<string> {
+  const candidate = path.join(projectPath, 'repo');
+  try {
+    const stat = await fs.stat(candidate);
+    if (stat.isDirectory()) {
+      return candidate;
+    }
+  } catch {
+    // use projectPath
+  }
+  return projectPath;
+}
+
+async function runBuildVerifiedPreviewWorkflow(options: {
+  projectId: string;
+  projectPath: string;
+  instruction: string;
+  model: string;
+  requestId?: string;
+  executor: ProjectExecutor;
+  sessionId?: string;
+  isInitialPrompt: boolean;
+}) {
+  const repoPath = await resolveRepoPath(options.projectPath);
+  await repairProject({ ...options, repoPath, maxRetries: 3 });
 }
 
 async function mirrorAssetToPublic(
@@ -296,10 +321,10 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     }
 
     const cliPreferenceRaw =
-      coerceString((body as Record<string, unknown>).cliPreference) ??
+      coerceString(body.cliPreference) ??
       coerceString(legacyBody['cli_preference']) ??
       project.preferredCli ??
-      'gemini';
+      'ollama';
     const cliPreference = resolveRequestedCli(cliPreferenceRaw);
 
     const selectedModelRaw =
@@ -321,6 +346,16 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       body.isInitialPrompt === true ||
       legacyBody['is_initial_prompt'] === true ||
       legacyBody['is_initial_prompt'] === 'true';
+
+    console.log('[API] Received AI request payload:', {
+      projectId: project_id,
+      cliPreferenceRaw,
+      cliPreference,
+      selectedModelRaw,
+      selectedModel,
+      requestId,
+      isInitialPrompt,
+    });
 
     const metadata =
       processedImages.length > 0
@@ -392,6 +427,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
 
     if (process.env.CLOUD_WORKSPACES_ENABLED !== 'false') {
       try {
+        
         streamManager.publish(project_id, {
           type: 'status',
           data: {
@@ -401,17 +437,20 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
           },
         });
 
-        const workspaceContainer = await getOrCreateContainer(project_id, projectPath);
-        sessionManager.createSession(project_id, workspaceContainer.id, workspaceContainer.workspacePath);
+        sessionManager.createSession(
+  project_id,
+  "local-session",
+  projectPath
+);
 
-        streamManager.publish(project_id, {
-          type: 'status',
-          data: {
-            status: 'workspace_ready',
-            message: `Workspace container ready: ${workspaceContainer.name}`,
-            requestId,
-          },
-        });
+streamManager.publish(project_id, {
+  type: 'status',
+  data: {
+    status: 'workspace_ready',
+    message: 'Local workspace ready',
+    requestId,
+  },
+});
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Failed to start workspace container';
         console.error('[API] Failed to start cloud workspace:', error);
@@ -430,7 +469,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       }
     }
 
-    const existingSelected = normalizeModelId(project.preferredCli ?? 'gemini', project.selectedModel ?? undefined);
+    const existingSelected = normalizeModelId(project.preferredCli ?? 'ollama', project.selectedModel ?? undefined);
 
     if (
       project.preferredCli !== cliPreference ||
@@ -446,71 +485,80 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       }
     }
 
-    try {
-      const status = previewManager.getStatus(project_id);
-      if (!status.url) {
-        previewManager.start(project_id).catch((error) => {
-          console.warn('[API] Failed to auto-start preview (will continue):', error);
+    if (isInitialPrompt) {
+      if (cliPreference === 'qwen') {
+        executeQwenProjectWorkflow(project_id, projectPath, finalInstruction, selectedModel, requestId).catch((error: any) => {
+          console.error('[API] Failed to execute Qwen workflow:', error);
+        });
+      } else {
+        const executor =
+          cliPreference === 'codex'
+            ? initializeCodexProject
+            : cliPreference === 'ollama'
+            ? initializeOllamaProject
+            : cliPreference === 'gemini'
+            ? initializeGeminiProject
+            : cliPreference === 'cursor'
+            ? initializeCursorProject
+            : cliPreference === 'glm'
+            ? initializeGLMProject
+            : initializeClaudeProject;
+
+        console.log('[API] Initializing project with executor for', cliPreference, 'model:', selectedModel);
+
+        runBuildVerifiedPreviewWorkflow({
+          projectId: project_id,
+          projectPath,
+          instruction: finalInstruction,
+          model: selectedModel,
+          requestId,
+          executor,
+          isInitialPrompt: true,
+        }).catch((error: any) => {
+          console.error('[API] Failed to initialize project:', error);
         });
       }
-    } catch (error) {
-      console.warn('[API] Preview auto-start check failed (will continue):', error);
-    }
-
-    if (isInitialPrompt) {
-      const executor =
-        cliPreference === 'codex'
-          ? initializeCodexProject
-          : cliPreference === 'gemini'
-          ? initializeGeminiProject
-          : cliPreference === 'cursor'
-          ? initializeCursorProject
-          : cliPreference === 'qwen'
-          ? initializeQwenProject
-          : cliPreference === 'glm'
-          ? initializeGLMProject
-          : initializeClaudeProject;
-
-      executor(
-        project_id,
-        projectPath,
-        finalInstruction,
-        selectedModel,
-        requestId,
-      ).catch((error) => {
-        console.error('[API] Failed to initialize project:', error);
-      });
     } else {
-      const executor =
-        cliPreference === 'codex'
-          ? applyCodexChanges
-          : cliPreference === 'gemini'
-          ? applyGeminiChanges
-          : cliPreference === 'cursor'
-          ? applyCursorChanges
-          : cliPreference === 'qwen'
-          ? applyQwenChanges
-          : cliPreference === 'glm'
-          ? applyGLMChanges
-          : applyClaudeChanges;
+      if (cliPreference === 'qwen') {
+        executeQwenProjectWorkflow(project_id, projectPath, finalInstruction, selectedModel, requestId).catch((error: any) => {
+          console.error('[API] Failed to execute Qwen workflow:', error);
+        });
+      } else {
+        const executor =
+          cliPreference === 'codex'
+            ? applyCodexChanges
+            : cliPreference === 'ollama'
+            ? applyOllamaChanges
+            : cliPreference === 'gemini'
+            ? applyGeminiChanges
+            : cliPreference === 'cursor'
+            ? applyCursorChanges
+            : cliPreference === 'glm'
+            ? applyGLMChanges
+            : applyClaudeChanges;
 
-      const sessionId =
-        cliPreference === 'claude'
-          ? project.activeClaudeSessionId || undefined
-          : cliPreference === 'cursor'
-          ? project.activeCursorSessionId || undefined
-          : undefined;
+        const sessionId =
+          cliPreference === 'claude'
+            ? project.activeClaudeSessionId || undefined
+            : cliPreference === 'cursor'
+            ? project.activeCursorSessionId || undefined
+            : undefined;
 
-      executor(
-        project_id,
-        projectPath,
-        finalInstruction,
-        selectedModel,
-        sessionId,
-        requestId,
-      ).catch((error) => {
-        console.error('[API] Failed to execute AI:', error);
-      });
+        console.log('[API] Executing AI with executor for', cliPreference, 'model:', selectedModel, 'sessionId:', sessionId);
+
+        runBuildVerifiedPreviewWorkflow({
+          projectId: project_id,
+          projectPath,
+          instruction: finalInstruction,
+          model: selectedModel,
+          requestId,
+          executor,
+          sessionId,
+          isInitialPrompt: false,
+        }).catch((error: any) => {
+          console.error('[API] Failed to execute AI:', error);
+        });
+      }
     }
 
     return NextResponse.json({

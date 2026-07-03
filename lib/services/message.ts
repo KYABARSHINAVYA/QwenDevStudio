@@ -123,6 +123,21 @@ export async function createMessage(input: CreateMessageInput): Promise<Message>
 }
 
 /**
+ * Update an existing message (content/metadata)
+ */
+export async function updateMessage(id: string, updates: Partial<Pick<CreateMessageInput, 'content' | 'metadata'>>): Promise<Message> {
+  const data: any = {};
+  if (typeof updates.content === 'string') data.content = updates.content;
+  if (typeof updates.metadata !== 'undefined') data.metadataJson = updates.metadata ? JSON.stringify(updates.metadata) : null;
+
+  const message = await prisma.message.update({
+  where: { id },
+  data
+})
+  return mapPrismaMessage(message);
+}
+
+/**
  * Get total count of messages for a project
  */
 export async function getMessagesCountByProjectId(projectId: string): Promise<number> {

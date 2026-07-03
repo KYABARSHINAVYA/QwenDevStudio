@@ -200,6 +200,17 @@ export function useWebSocket({
                 handleStatus(envelope.type, payload);
               }
               break;
+            case 'preview':
+              if (handleStatus) {
+                const data = envelope.data as { url?: string; message?: string };
+                const payload: RealtimeStatus = {
+                  status: 'preview',
+                  message: data.message ?? 'Preview available',
+                  metadata: data.url ? { url: data.url } : undefined,
+                };
+                handleStatus('preview', payload);
+              }
+              break;
             case 'heartbeat':
               break;
             default: {

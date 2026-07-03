@@ -536,7 +536,7 @@ export async function applyChanges(
   projectId: string,
   projectPath: string,
   instruction: string,
-  model: string = CURSOR_DEFAULT_MODEL,
+  model: string = "qwen2.5-coder:14b",
   sessionId?: string | null,
   requestId?: string,
 ): Promise<void> {
